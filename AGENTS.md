@@ -1,6 +1,6 @@
 # Mind Map Repo Instructions
 
-This repo stores Markdown mind-map content only. Do not add builder code here.
+This repo stores Markdown mind-map content and quick-concept pages. Do not add builder code here.
 
 ## Canonical References
 
@@ -28,6 +28,7 @@ Do not explain implementation details unless the user asks.
 ## Repo Conventions
 
 - Keep maps under `mind-maps/<domain>/<topic>/`, for example `mind-maps/de/dbt` and `mind-maps/de/snowflake`.
+- Keep quick-concept pages under `quick-concepts/`. A quick-concept page is one standalone HTML file that teaches one concept, for example `quick-concepts/sha-256.html`. The file holds all of its CSS and JavaScript, so it opens in a browser with no build step.
 - Keep source files, checked-in config files, `positions.json`, and `output.excalidraw` in this repo.
 - Commit both `positions.json` and `output.excalidraw` when layout changes should be preserved across machines.
 - Use lowercase kebab-case for new file names, for example `mind-map-manifesto.md`.

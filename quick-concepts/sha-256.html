@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHA-256 Step by Step</title>
+<meta name="claude:search" content="An interactive explainer of the SHA-256 hash function. You type text and follow it through each step: UTF-8 bytes, padding, the message schedule, 64 compression rounds and the final digest, with the real bits and hex values at every stage. It has a bit-operation playground, avalanche and birthday-collision experiments, Snowflake SQL checks and a short quiz. It looks like a cobalt and white engineering datasheet. Other names: hash function tutorial, cryptography lesson.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@600&display=swap">
+<style>
+/* VOICE everyday study for one data engineer: precise, calm, evidence beside every step
+   IDEA an engineering datasheet for the SHA-256 machine, with your own input as the test signal
+   PICTURE the live pipeline: seven stations that each draw the real data of your input at that step
+   COLOUR white ground, cobalt strip and data, orange for new or changed values, magenta for the length; night #0a0d18
+   TYPE Space Grotesk 600 for titles, Inter for text, JetBrains Mono for bits and hex
+   LAYOUT laptop: cobalt strip with the title left and the input right, the pipeline band below; phone: title, input, stations as a list */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e9edf9);--mute:light-dark(#4b5466,#a3acc2);--zone:light-dark(#eef2ff,#121a33);--line:light-dark(#d3dbf2,#28324f);--strip:light-dark(#1240e0,#13288f);--c:light-dark(#1240e0,#6680ff);--acc:light-dark(#e8590c,#e8661c);--len:light-dark(#c2185b,#c94fc0);--zero:light-dark(#d5dae5,#2c3550)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;text-wrap:balance;margin:0 0 .55em}
+h1{font-size:clamp(36px,4.6vw,52px);line-height:1.05}
+h2{font-size:clamp(25px,2.7vw,31px)}
+h3{font-size:18.5px;margin-top:1.3em}
+p{margin:0 0 .9em}
+ul,ol{margin:0 0 1em;padding-left:1.3em}
+li{margin:.25em 0}
+a{color:var(--c)}
+code,.m{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace;font-size:.9em}
+code{overflow-wrap:anywhere}
+.brk{overflow-wrap:anywhere;word-break:break-all}
+sup{line-height:0}
+.w{width:min(1240px,100% - 2*max(5vw,16px));margin-inline:auto}
+.note{font-size:14.5px;color:var(--mute)}
+.txt{max-width:66ch}
+.scroll,pre{overflow-x:auto}
+button{font:inherit;color:inherit}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.strip{background:var(--strip);color:#fff;padding-block:clamp(28px,4vw,52px)}
+.strip a{color:#fff}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:clamp(20px,4vw,56px);align-items:start}
+.lead{font-size:17.5px;max-width:56ch}
+.inbox{background:color-mix(in srgb,#000 16%,var(--strip));border-radius:16px;padding:clamp(14px,2vw,20px)}
+.inbox label,.dlab{display:block;font-size:14.5px;font-weight:600;margin-bottom:6px}
+#inp{display:block;width:100%;font:16px/1.45 "JetBrains Mono",ui-monospace,monospace;color:var(--ink);background:var(--bg);border:0;border-radius:10px;padding:10px 12px;resize:vertical;min-height:64px}
+.pre{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 16px;font-size:14.5px}
+.pre button{min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.75);background:transparent;color:#fff;font-weight:600;font-size:14.5px;cursor:pointer}
+.pre button:hover{background:rgba(255,255,255,.15)}
+.dig{display:grid;grid-template-columns:repeat(4,max-content);gap:2px 14px;font-size:clamp(15px,1.6vw,18.5px);font-weight:600}
+.chk{font-size:14.5px;margin:10px 0 0}
+.chk code{font-size:13.5px}
+.pipe{background:var(--zone);border-bottom:1px solid var(--line);padding-block:clamp(24px,3.4vw,44px)}
+.ph{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:end;justify-content:space-between;margin-bottom:20px}
+.ph p{margin:0;max-width:72ch}
+.blk{font-weight:600;font-size:15px;white-space:nowrap}
+.blk select{font:inherit;min-height:40px;padding:0 8px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.flow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:26px}
+.st{position:relative;display:flex;flex-direction:column;gap:8px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);text-decoration:none;animation:pulse .7s ease-out backwards}
+.st:hover{border-color:var(--c)}
+.st:nth-child(2){animation-delay:.07s}.st:nth-child(3){animation-delay:.14s}.st:nth-child(4){animation-delay:.21s}.st:nth-child(5){animation-delay:.28s}.st:nth-child(6){animation-delay:.35s}.st:nth-child(7){animation-delay:.42s}
+.st:not(:last-child)::after{content:"→";position:absolute;right:-21px;top:38%;color:var(--c);font-weight:600;font-size:18px}
+@keyframes pulse{0%{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 35%,transparent)}100%{border-color:var(--line);box-shadow:0 0 0 0 transparent}}
+.sn{font:600 15.5px/1.2 "Space Grotesk",Inter,sans-serif}
+.sv{font-size:13px;color:var(--mute);overflow-wrap:anywhere;line-height:1.35}
+.mini{display:grid;gap:2px}
+.g8{grid-template-columns:repeat(8,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.mini i{display:block;aspect-ratio:1;border-radius:2px;background:var(--k,var(--zone))}
+.k-m{--k:var(--c)}.k-one{--k:var(--acc)}.k-len{--k:var(--len)}.k-zero{--k:var(--zero)}
+.links{background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+.links .scroll{display:flex;gap:2px;padding-block:6px;scrollbar-width:none}
+.links a{flex:none;padding:9px 11px;border-radius:8px;text-decoration:none;font-size:14.5px;font-weight:600;color:var(--ink)}
+.links a:hover{background:var(--zone);color:var(--c)}
+@media(min-width:900px){.links{position:sticky;top:0}}
+.sec{border-bottom:1px solid var(--line)}
+.in{padding-block:clamp(32px,4.5vw,64px)}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3.5vw,48px);align-items:start}
+.panel{background:var(--zone);border:1px solid var(--line);border-radius:14px;padding:clamp(12px,2vw,20px)}
+.panel>:last-child{margin-bottom:0}
+.sf{background:var(--zone);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:16px 0}
+.sf h3{margin:0 0 .4em;font-size:16.5px}
+.sf p:last-child{margin:0}
+details{margin:14px 0}
+summary{cursor:pointer;font-weight:600;color:var(--c);padding:6px 0}
+details.pq{border:1.5px dashed var(--line);border-radius:12px;padding:6px 14px}
+details.pq p{margin-top:6px}
+.lnk{background:none;border:0;padding:0 2px;color:var(--c);text-decoration:underline;cursor:pointer;font-weight:600}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--c);background:var(--bg);color:var(--c);font-weight:600;cursor:pointer}
+.btn:hover{background:var(--zone)}
+.btn:disabled{opacity:.55;cursor:progress}
+.tbl{border-collapse:collapse;width:100%;font-size:15px}
+.tbl th{text-align:left;font-weight:600;font-size:13.5px;color:var(--mute);border-bottom:1.5px solid var(--ink);padding:6px 12px 6px 0;vertical-align:bottom}
+.tbl td{border-bottom:1px solid var(--line);padding:7px 12px 7px 0;vertical-align:top}
+.tbl .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tbl tr.sum td{border-bottom:1.5px solid var(--ink);font-weight:600}
+.tbl.wh th{white-space:normal}
+.bits{display:inline-flex;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px;line-height:1.5;white-space:nowrap}
+.bits b{font-weight:400;padding:0 .5px;border-radius:3px}
+.bits b:nth-child(4n):not(:last-child){margin-right:5px}
+.bits b.on{background:color-mix(in srgb,var(--acc) 32%,transparent);font-weight:600}
+.bits b.z{color:var(--mute)}
+.brow{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;padding:4px 0;border-bottom:1px solid var(--line)}
+.bl{min-width:7em;font-size:14px;color:var(--mute)}
+.bitbtns{display:grid;grid-template-columns:repeat(8,minmax(0,42px));gap:3px}
+.bitbtns button,.bit{height:44px;border:1.5px solid var(--line);border-radius:7px;background:var(--bg);font:600 16px "JetBrains Mono",monospace;cursor:pointer}
+.bitbtns button[aria-pressed=true]{background:var(--c);border-color:var(--c);color:var(--bg)}
+.opin{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:10px}
+.opin input{flex:1 1 160px;accent-color:var(--c);min-height:32px}
+.oprow{display:grid;grid-template-columns:9.5em max-content minmax(0,1fr);gap:4px 18px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.oprow .rule{margin:0;font-size:14.5px}
+.b8 .bits{font-size:18px;letter-spacing:.06em}
+.kinds{list-style:none;padding:0}
+.kinds li{display:flex;gap:10px;align-items:baseline}
+.sw{flex:none;display:inline-block;width:14px;height:14px;border-radius:3px;background:var(--k);transform:translateY(2px)}
+.pgrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;max-width:520px}
+.cell{font:13px/2.4 "JetBrains Mono",monospace;text-align:center;border-radius:5px;background:color-mix(in srgb,var(--k) 18%,var(--bg));border-bottom:3px solid var(--k)}
+.k-zero.cell{background:var(--bg)}
+.wgrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.wc{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:5px 6px;border:1.5px solid var(--line);border-radius:7px;background:var(--bg);font:13px "JetBrains Mono",monospace;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+.wc span{font:600 13px Inter,sans-serif;color:var(--mute)}
+.wc.fromblk{background:color-mix(in srgb,var(--c) 9%,var(--bg))}
+.wc.src{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
+.wc.src span{color:var(--c)}
+.wc.sel{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc);background:color-mix(in srgb,var(--acc) 14%,var(--bg))}
+.lin{margin-top:22px}
+.bset{margin:10px 0 16px}
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-bottom:14px}
+.ctl input{flex:1 1 140px;accent-color:var(--acc);min-height:32px}
+.ctl .btn{min-width:48px;padding:0 12px}
+.tlab{font-weight:600;white-space:nowrap}
+.bank{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+.reg{display:flex;flex-direction:column;gap:2px;padding:6px 6px 8px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)}
+.reg.new{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 13%,var(--bg))}
+.reg.out{border-style:dashed}
+.rl{font:600 16px "Space Grotesk",sans-serif}
+.rv{font-size:13px;line-height:1.3}
+.ro{font-size:13px;line-height:1.25;color:var(--mute)}
+.banklab{font-size:14px;font-weight:600;color:var(--mute);margin:8px 0 4px}
+.arrows{display:block;width:100%;height:46px;color:var(--mute);overflow:visible}
+.ar{stroke:currentColor;stroke-width:1.5}
+.ar.acc{stroke:var(--acc);stroke-width:2}
+.atx{font:600 13px Inter,sans-serif;fill:var(--acc);paint-order:stroke;stroke:var(--zone);stroke-width:4px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+.seg button{min-height:40px;padding:0 14px;border-radius:9px;border:1.5px solid var(--line);background:var(--bg);font-weight:600;cursor:pointer}
+.seg button[aria-pressed=true]{border-color:var(--c);background:var(--c);color:var(--bg)}
+.chainrow{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:14px}
+.chip{font:13px "JetBrains Mono",monospace;padding:4px 8px;border-radius:7px;border:1.5px solid var(--line);background:var(--bg);white-space:nowrap}
+.chip.last{border-color:var(--c)}
+.arr{font-size:14px;color:var(--mute);white-space:nowrap}
+.digw{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 18px;max-width:560px}
+.dw{display:flex;flex-direction:column;padding:6px 8px;border:1.5px solid var(--line);border-radius:9px;background:var(--zone)}
+.dw small{font-size:13px;color:var(--mute);font-weight:600}
+.cmd{margin:10px 0}
+.cmdh{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14.5px;font-weight:600;margin-bottom:4px}
+.copy{min-height:36px;padding:0 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;font-size:14px;font-weight:600}
+pre{margin:0;padding:12px 14px;background:var(--zone);border:1px solid var(--line);border-radius:10px;font-size:13.5px;line-height:1.5}
+pre code{font-size:inherit;overflow-wrap:normal}
+.bytes{display:flex;flex-wrap:wrap;gap:12px 18px;margin:16px 0}
+.byte{display:grid;grid-template-columns:repeat(8,minmax(0,40px));gap:3px}
+.byte small{grid-column:1/-1;font-size:13px;color:var(--mute);font-weight:600}
+.bit.on{background:var(--acc);border-color:var(--acc);color:#0b0d14}
+.dg{display:flex;gap:10px;align-items:baseline;margin:0 0 6px}
+.dg span{font-weight:600;flex:none}
+.dx{color:var(--acc)}
+.dgrid{display:grid;grid-template-columns:repeat(32,minmax(0,1fr));gap:2px;margin:14px 0 8px}
+.dgrid i{display:block;aspect-ratio:1;border-radius:2px;background:var(--zero)}
+.dgrid i.d{background:var(--acc)}
+.big{font-size:20px;margin:6px 0 4px}
+.chartbox{margin:28px 0 0}
+.fig{position:relative;height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.gl{stroke:var(--line)}
+.ref{stroke:var(--mute);stroke-width:1.5;stroke-dasharray:5 5}
+.ln{fill:none;stroke:var(--c);stroke-width:2;stroke-linejoin:round}
+.pt{fill:var(--c);stroke:var(--bg);stroke-width:2}
+.tk{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.an{fill:var(--ink);font-weight:600}
+.hx{stroke:var(--mute)}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13.5px;padding:6px 10px;border-radius:8px;white-space:nowrap;opacity:0;transform:translate(-50%,-135%)}
+.nums{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5em,1fr));gap:2px 12px;font-size:14px;font-variant-numeric:tabular-nums}
+.quiz{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px}
+.q{border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.q>p:first-child{font-weight:600}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opts button{min-height:44px;padding:6px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);cursor:pointer;text-align:left}
+.opts button.right{border-color:var(--c);background:color-mix(in srgb,var(--c) 15%,var(--bg))}
+.opts button.wrong{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 15%,var(--bg))}
+.why{margin:10px 0 0;font-size:15px}
+.src li{margin:.45em 0}
+label.rows{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-weight:600}
+label.rows input{font:16px Inter,sans-serif;min-height:44px;width:min(100%,15em);padding:0 10px;border-radius:9px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 14px}
+.presets button{min-height:40px;padding:0 12px;border-radius:9px;border:1.5px solid var(--line);background:var(--bg);font-weight:600;cursor:pointer}
+@media(max-width:1000px){.flow{gap:18px}.st{padding:9px}.st:not(:last-child)::after{right:-15px}.oprow{grid-template-columns:8em max-content;}.oprow .rule{grid-column:1/-1}}
+@media(max-width:900px){.two,.top{grid-template-columns:minmax(0,1fr)}.wgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:600px){.flow{grid-template-columns:minmax(0,1fr);gap:24px}.st{display:grid;grid-template-columns:minmax(0,1fr) 92px;column-gap:14px;align-items:center}.st .mini{grid-row:1/3;grid-column:2}.st:not(:last-child)::after{content:"↓";right:auto;left:20px;top:auto;bottom:-25px}.dig{grid-template-columns:repeat(2,max-content)}.digw{grid-template-columns:repeat(2,minmax(0,1fr))}.bank{grid-template-columns:repeat(4,minmax(0,1fr))}table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);font-family:Inter,system-ui,sans-serif;font-weight:600;text-align:left;flex:none;max-width:45%}.oprow{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:519px){.arrows{display:none}}
+@media(prefers-reduced-motion:reduce){.st{animation:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="strip">
+ <div class="w top">
+  <div>
+   <h1>SHA-256, step by step</h1>
+   <p class="lead">SHA-256 is a hash function. A hash function is a program that turns an input of any size into a fixed-size value, called a digest. SHA-256 always gives 256 bits, which people write as 64 hexadecimal characters. The same input always gives the same digest, and a small change gives a very different one.</p>
+   <p class="lead">This page calls any program that computes SHA-256 a hasher, for example the Snowflake function SHA2 or the JavaScript in this page. Type in the box, and every step below shows what the hasher does to your input, with the real bits.</p>
+  </div>
+  <div class="inbox">
+   <label for="inp">Your input. The page reads it as UTF-8 bytes.</label>
+   <textarea id="inp" rows="2" maxlength="100000" spellcheck="false" autocomplete="off"></textarea>
+   <div class="pre">Try: <button data-set="abc">abc</button><button data-set="abb">abb</button><button data-set="The quick brown fox jumps over the lazy dog">a sentence</button><button data-set="é">é</button><button data-set="">empty</button></div>
+   <div class="dlab">SHA-256 digest of your input</div>
+   <div id="dig" class="dig m"></div>
+   <p id="webchk" class="chk"></p>
+   <p id="sfchk" class="chk"></p>
+  </div>
+ </div>
+</header>
+
+<section class="pipe" id="pipeline" aria-labelledby="pipeh">
+ <div class="w ph">
+  <div>
+   <h2 id="pipeh">How the hasher gets from text to digest</h2>
+   <p>The hasher reads your text as bytes, pads the bytes to whole blocks and mixes each block into an eight-word state. Each station shows your input at that step. Select a station to read how it works.</p>
+  </div>
+  <label id="blkWrap" class="blk" hidden>Show block <select id="blk"></select> of <span id="nblk"></span></label>
+ </div>
+ <div class="w flow" id="flow"></div>
+</section>
+
+<nav class="links" aria-label="Sections">
+ <div class="w scroll">
+  <a href="#terms">Terms</a><a href="#ops">Bit operations</a><a href="#bytes">Bytes</a><a href="#pad">Padding</a><a href="#words">16 words</a><a href="#sched">64 words</a><a href="#const">Constants</a><a href="#rounds">Rounds</a><a href="#add">Add</a><a href="#digest">Digest</a><a href="#aval">Avalanche</a><a href="#coll">Collisions</a><a href="#keys">Keys in Snowflake</a><a href="#quiz">Test yourself</a><a href="#sources">Sources</a>
+ </div>
+</nav>
+
+<main>
+<section class="sec" id="terms"><div class="w in">
+ <h2>Eight terms carry the whole algorithm</h2>
+ <p class="txt">SHA-256 uses some everyday words in a narrow sense. Each term below builds on the terms above it. The examples use the input abc, which NIST uses in its published SHA-256 example.</p>
+ <div class="scroll"><table class="tbl stack">
+  <thead><tr><th>Term</th><th>Meaning in SHA-256</th><th>Example with abc</th></tr></thead>
+  <tbody>
+   <tr><td><b>Bit</b></td><td>One binary digit: 0 or 1.</td><td>The last bit of the letter c is 1.</td></tr>
+   <tr><td><b>Byte</b></td><td>Eight bits. The hasher reads every input as a list of bytes.</td><td>The letter a is the byte <code>01100001</code>.</td></tr>
+   <tr><td><b>Hexadecimal (hex)</b></td><td>A way to write numbers with 16 digits: 0 to 9, then a to f. One hex digit holds 4 bits, so one byte is two hex digits.</td><td><code>01100001</code> is <code>61</code> in hex.</td></tr>
+   <tr><td><b>Word</b></td><td>A 32-bit number, which is 4 bytes. In everyday English a word is part of a sentence. In SHA-256 a word is always a number.</td><td><code>61626380</code> is the first word of abc.</td></tr>
+   <tr><td><b>Block</b></td><td>512 bits, which is 64 bytes, of the padded input. The hasher processes one block at a time.</td><td>abc fills one block.</td></tr>
+   <tr><td><b>State</b></td><td>Eight words, 256 bits in total, that the hasher updates after each block. They start as eight fixed constants, H0 to H7.</td><td>The start state begins <code>6a09e667 bb67ae85</code>.</td></tr>
+   <tr><td><b>Round</b></td><td>One mixing step. The hasher runs 64 rounds for each block.</td><td>Round 0 changes the first working word from <code>6a09e667</code> to <code>5d6aebcd</code>.</td></tr>
+   <tr><td><b>Digest</b></td><td>The final state, written as 64 hex characters.</td><td><code>ba7816bf8f01…f20015ad</code></td></tr>
+  </tbody>
+ </table></div>
+</div></section>
+
+<section class="sec" id="ops"><div class="w in two">
+ <div class="txt">
+  <h2>Six bit operations do all the work</h2>
+  <p>The hasher uses only six operations on words. This toy shows them on 8-bit numbers, so you can see every bit. SHA-256 does the same on 32-bit words.</p>
+  <p>Select a bit of x or y to flip it. Move the slider to change n, the number of places that a rotate or a shift moves the bits.</p>
+  <p>One rule needs a number. In SHA-256, every addition is modulo 2<sup>32</sup>. That means the hasher keeps the remainder after division by 4,294,967,296, which is the same as keeping the lowest 32 bits.</p>
+  <p>The symbol ⊕ means XOR, and ROTR and SHR mean rotate right and shift right. The rest of the page uses these names.</p>
+ </div>
+ <div class="panel">
+  <div class="opin"><span class="bl">x</span><div id="opsX" class="bitbtns"></div></div>
+  <div class="opin"><span class="bl">y</span><div id="opsY" class="bitbtns"></div></div>
+  <label class="opin"><span class="bl">n = <b id="opsNval">3</b></span><input id="opsN" type="range" min="1" max="7" value="3"></label>
+  <div id="opsRows"></div>
+ </div>
+</div></section>
+
+<section class="sec" id="bytes"><div class="w in two">
+ <div class="txt">
+  <h2>The hasher reads your text as UTF-8 bytes</h2>
+  <p>The hasher works on bytes, so text must become bytes first. UTF-8 is the encoding that turns each character into one to four bytes. Snowflake, Python and web browsers use UTF-8 for this step.</p>
+  <p>A letter such as a takes one byte. The letter é takes two bytes, <code>c3 a9</code>. The emoji 🙂 takes four bytes, <code>f0 9f 99 82</code>.</p>
+  <div class="sf"><h3>In Snowflake</h3><p>The function HEX_ENCODE shows the bytes of a string. On 7 December 2026, <code>HEX_ENCODE('é')</code> returned <code>C3A9</code>, and <code>OCTET_LENGTH('é')</code> returned 2. HEX_ENCODE writes capital letters by default, and the bytes are the same.</p></div>
+  <details class="pq"><summary>Predict, then open: how many bytes does the hasher read for abc followed by a new line?</summary><p>Four bytes: <code>61 62 63 0a</code>. A new line is the byte <code>0a</code>. Snowflake returned 4 for <code>OCTET_LENGTH('abc' || CHAR(10))</code>.</p></details>
+ </div>
+ <div class="panel">
+  <div class="scroll"><table class="tbl"><thead><tr><th>Character</th><th>Code point</th><th>UTF-8 bytes (hex)</th><th>Bits</th></tr></thead><tbody id="byteRows"></tbody></table></div>
+  <p id="byteNote" class="note" style="margin-top:10px"></p>
+  <p class="note">Try <button class="lnk" data-set="é">é</button> or <button class="lnk" data-set="🙂">🙂</button> in the box.</p>
+ </div>
+</div></section>
+
+<section class="sec" id="pad"><div class="w in two">
+ <div class="txt">
+  <h2>Padding fills the message to whole 512-bit blocks</h2>
+  <p>The hasher processes blocks of 512 bits, so it pads the message to a multiple of 512 bits. After the <span class="sw k-m"></span> message bytes, padding adds three parts, always in this order:</p>
+  <ul class="kinds">
+   <li><i class="sw k-one"></i><span><b>One 1 bit.</b> It marks the end of the message. With whole bytes, it is the byte <code>80</code>, which is <code>10000000</code>.</span></li>
+   <li><i class="sw k-zero"></i><span><b>Zero bits.</b> The hasher adds as many as it needs so that exactly 64 bits stay free at the end of the last block.</span></li>
+   <li><i class="sw k-len"></i><span><b>The length.</b> The message length in bits, written as a 64-bit number.</span></li>
+  </ul>
+  <p>For a message of L bits, the hasher adds k zero bits, where k is the smallest number that makes L + 1 + k + 64 a multiple of 512. For abc, L = 24, so k = 423, and 24 + 1 + 423 + 64 = 512 bits. That is one block.</p>
+  <p>The length field is part of the Merkle–Damgård design that SHA-256 uses. With it, a collision of the whole hash needs a collision inside the step that processes one block (<a href="https://en.wikipedia.org/wiki/Merkle%E2%80%93Damg%C3%A5rd_construction">Merkle–Damgård construction</a>).</p>
+  <details class="pq"><summary>Predict, then test: a 55-byte message needs one block. How many blocks does a 56-byte message need?</summary><p>Two blocks. 55 bytes + 1 byte for the 1 bit + 8 length bytes = 64 bytes, which fits one block. With 56 bytes, the 1 bit and the length no longer fit, so the hasher starts a second block. Test it: <button class="lnk" data-rep="55">use 55 × a</button> or <button class="lnk" data-rep="56">use 56 × a</button>.</p></details>
+ </div>
+ <div class="panel">
+  <p id="padNums"></p>
+  <p class="bn note"></p>
+  <div id="padGrid" class="pgrid"></div>
+  <p class="note" style="margin-top:10px">Each cell is one byte of the block, in hex. Point at a cell to see its part.</p>
+ </div>
+</div></section>
+
+<section class="sec" id="words"><div class="w in two">
+ <div class="txt">
+  <h2>Each block becomes 16 words</h2>
+  <p>The hasher cuts each 64-byte block into 16 words of 4 bytes. It reads each word big-endian: the first byte is the most significant, as when you write a number on paper.</p>
+  <p>The words are named W0 to W15, by their position in the block. For abc, W0 holds the bytes <code>61 62 63 80</code>, so W0 = <code>61626380</code> in hex. W15 holds the length, 24, which is <code>00000018</code> in hex.</p>
+ </div>
+ <div class="panel">
+  <p class="bn note"></p>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Word</th><th>Bytes</th><th>Hex</th><th>Bits</th></tr></thead><tbody id="wordRows"></tbody></table></div>
+ </div>
+</div></section>
+
+<section class="sec" id="sched"><div class="w in">
+ <div class="two">
+  <div class="txt">
+   <h2>The message schedule stretches 16 words to 64</h2>
+   <p>Each round uses one word, and each block has 64 rounds, so the hasher needs 64 words. It keeps W0 to W15 and computes W16 to W63 from earlier words. This list of 64 words is the message schedule.</p>
+   <p>For each position t from 16 to 63, the hasher computes:</p>
+   <p><code>W[t] = σ1(W[t−2]) + W[t−7] + σ0(W[t−15]) + W[t−16]</code>, modulo 2<sup>32</sup>.</p>
+   <p>σ0 (small sigma 0) and σ1 (small sigma 1) are mixers. Each one XORs three moved copies of a word:</p>
+   <ul><li><code>σ0(x) = ROTR 7(x) ⊕ ROTR 18(x) ⊕ SHR 3(x)</code></li><li><code>σ1(x) = ROTR 17(x) ⊕ ROTR 19(x) ⊕ SHR 10(x)</code></li></ul>
+   <p>Each new word has exactly four parent words, like column lineage in a data model. So one message bit reaches many of the 64 words. For abc, W1 to W14 are zero, but W18 is already <code>7da86405</code>.</p>
+  </div>
+  <div class="panel">
+   <p class="bn note"></p>
+   <p class="note">Select a word. Its four parent words get a tag that says which input of the formula they are.</p>
+   <div id="wgrid" class="wgrid"></div>
+  </div>
+ </div>
+ <div id="lin" class="lin"></div>
+</div></section>
+
+<section class="sec" id="const"><div class="w in two">
+ <div class="txt">
+  <h2>The constants come from prime numbers</h2>
+  <p>SHA-256 needs two sets of fixed numbers. Both come from a public rule in the standard, <a href="https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf">FIPS 180-4</a>, sections 4.2.2 and 5.3.3:</p>
+  <ul>
+   <li>The start state H0 to H7 is the first 32 bits of the fractional parts of the square roots of the first 8 primes, 2 to 19.</li>
+   <li>The 64 round constants K0 to K63 are the first 32 bits of the fractional parts of the cube roots of the first 64 primes, 2 to 311.</li>
+  </ul>
+  <p>Here is H0 worked out. √2 = 1.41421356… The fractional part is 0.41421356… Multiplied by 2<sup>32</sup>, it is 1,779,033,703.95… The whole part, 1,779,033,703, is <code>6a09e667</code> in hex.</p>
+  <p>A public rule shows how every number was made, so it leaves no room for a hidden choice. Cryptographers call such values <a href="https://en.wikipedia.org/wiki/Nothing-up-my-sleeve_number">nothing-up-my-sleeve numbers</a>. This page computes all 72 constants when it loads, with exact integer arithmetic.</p>
+ </div>
+ <div class="panel">
+  <h3 style="margin-top:0">The start state</h3>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Word</th><th class="n">Prime</th><th class="n">Square root</th><th>First 32 bits of the fraction</th></tr></thead><tbody id="hRows"></tbody></table></div>
+  <details><summary>Show all 64 round constants</summary><div class="scroll"><table class="tbl"><thead><tr><th>Constant</th><th class="n">Prime</th><th class="n">Cube root</th><th>First 32 bits of the fraction</th></tr></thead><tbody id="kRows"></tbody></table></div></details>
+ </div>
+</div></section>
+
+<section class="sec" id="rounds"><div class="w in">
+ <div class="two">
+  <div class="txt">
+   <h2>64 rounds mix one block into the state</h2>
+   <p>Before the first round, the hasher copies the state into eight working words, named a to h. Each round then does three things:</p>
+   <ol>
+    <li>It computes two temporary words, T1 and T2, from the working words, the round constant K[t] and the schedule word W[t].</li>
+    <li>It moves each working word one place along: b gets the old a, c gets the old b, and so on. The old h leaves.</li>
+    <li>It puts T1 + T2 into a, and it adds T1 to the word that arrives in e.</li>
+   </ol>
+   <p>So only a and e get new values in a round. The other six words only move.</p>
+   <h3>The four mixers of a round</h3>
+   <ul>
+    <li><b>Σ1 (big sigma 1)</b> mixes e: <code>ROTR 6(e) ⊕ ROTR 11(e) ⊕ ROTR 25(e)</code>.</li>
+    <li><b>Ch (choose)</b> uses e as a selector. Where a bit of e is 1, Ch takes the bit of f. Where it is 0, Ch takes the bit of g.</li>
+    <li><b>Σ0 (big sigma 0)</b> mixes a: <code>ROTR 2(a) ⊕ ROTR 13(a) ⊕ ROTR 22(a)</code>.</li>
+    <li><b>Maj (majority)</b> takes, for each bit position, the value that at least two of a, b and c have.</li>
+   </ul>
+   <p><code>T1 = h + Σ1(e) + Ch(e, f, g) + K[t] + W[t]</code> and <code>T2 = Σ0(a) + Maj(a, b, c)</code>. Both sums are modulo 2<sup>32</sup>.</p>
+  </div>
+  <div class="panel">
+   <p class="bn note"></p>
+   <div class="ctl">
+    <button class="btn" id="prev" aria-label="Previous round">◀</button>
+    <input id="tslider" type="range" min="0" max="63" value="0" aria-label="Round number">
+    <button class="btn" id="next" aria-label="Next round">▶</button>
+    <button class="btn" id="play">Play</button>
+    <span class="tlab">Round <span id="tval">0</span> of 0 to 63</span>
+   </div>
+   <p class="banklab">Before the round</p>
+   <div id="before" class="bank"></div>
+   <svg id="arrows" class="arrows" aria-hidden="true"></svg>
+   <p class="banklab">After the round</p>
+   <div id="after" class="bank"></div>
+   <p id="nist" class="note" style="margin-top:14px"></p>
+  </div>
+ </div>
+ <div class="two" style="margin-top:28px">
+  <div>
+   <h3 style="margin-top:0">How round <span class="tnum">0</span> computes the new a and e</h3>
+   <div class="scroll"><table class="tbl stack"><thead><tr><th>Value</th><th>Hex</th><th>How the hasher computes it</th></tr></thead><tbody id="calc"></tbody></table></div>
+  </div>
+  <div>
+   <h3 style="margin-top:0">The bits of round <span class="tnum">0</span></h3>
+   <div class="seg" role="group" aria-label="Mixer"><button data-view="ch">Ch</button><button data-view="maj">Maj</button><button data-view="S1">Σ1</button><button data-view="S0">Σ0</button></div>
+   <div id="bview" class="scroll"></div>
+   <p id="bcap" class="note" style="margin-top:8px"></p>
+  </div>
+ </div>
+</div></section>
+
+<section class="sec" id="add"><div class="w in two">
+ <div class="txt">
+  <h2>The hasher adds the result to the state</h2>
+  <p>After round 63, the hasher adds each working word to the matching state word: H0 + a, H1 + b, and so on to H7 + h, each modulo 2<sup>32</sup>. The sums are the new state.</p>
+  <p>The new state is the start state of the next block. After the last block, the state is the digest. This chain is the Merkle–Damgård design. It works like a fold, or a running total in SQL: new state = f(old state, block), one block after the other, in order.</p>
+  <h3>Why add at the end?</h3>
+  <p>The 64 rounds alone can run backwards. If you know the values after round 63 and the 64 schedule words, you can undo each round and get the start state back. The button does exactly that.</p>
+  <p>The addition puts the start state into the result a second time. So someone who picks a block and a target result cannot simply run the rounds backwards to get a matching start state. The <a href="https://en.wikipedia.org/wiki/SHA-2">SHA-2 article</a> names this structure Davies–Meyer.</p>
+ </div>
+ <div class="panel">
+  <p class="bn note"></p>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Sum</th><th>State before the block</th><th>After round 63</th><th>New state</th></tr></thead><tbody id="addRows"></tbody></table></div>
+  <div id="chain" style="margin-top:16px"></div>
+  <button class="btn" id="undoBtn">Run the 64 rounds backwards</button>
+  <div id="undo" style="margin-top:10px"></div>
+ </div>
+</div></section>
+
+<section class="sec" id="digest"><div class="w in two">
+ <div class="txt">
+  <h2>The digest is the final state in hex</h2>
+  <p>The hasher writes the eight state words one after the other, each as 8 hex characters. That gives 64 characters for every input, from an empty string to a large file.</p>
+  <div id="digWords" class="digw"></div>
+  <h3>Check it yourself</h3>
+  <p>Each command below hashes your current input. All three print the digest above.</p>
+  <div id="cmds"></div>
+  <p id="echoNote"></p>
+ </div>
+ <div class="panel">
+  <h3 style="margin-top:0">Snowflake ran these inputs on 7 December 2026</h3>
+  <p class="note">The query hashed each input with SHA2(input, 256). The last column compares each result with the engine of this page, live in your browser.</p>
+  <div class="scroll"><table class="tbl stack"><thead><tr><th>Snowflake input</th><th class="n">Bytes</th><th>SHA2 result from Snowflake</th><th>This page</th></tr></thead><tbody id="sfRows"></tbody></table></div>
+  <p class="note" style="margin-top:10px">The inputs <code>'ab' || 'c'</code> and <code>'a' || 'bc'</code> are both the text abc, so they get one digest. The input <code>'a' || NULL</code> is NULL. The <a href="#keys">keys section</a> shows why both matter for key columns.</p>
+ </div>
+</div></section>
+
+<section class="sec" id="aval"><div class="w in">
+ <div class="two">
+  <div class="txt">
+   <h2>One flipped bit changes about half of the digest</h2>
+   <p>A small change in the input changes the digest completely. Cryptographers call this the <a href="https://en.wikipedia.org/wiki/Avalanche_effect">avalanche effect</a>. Select any bit of your input to flip it. The page hashes both inputs and compares the digests bit by bit.</p>
+   <div id="avPick" class="bytes"></div>
+   <div id="avAB"></div>
+  </div>
+  <div class="panel">
+   <div id="avDig"></div>
+   <div id="avGrid" class="dgrid" role="img"></div>
+   <p id="avCount" class="big"></p>
+   <p class="note">Each row of the grid is one state word, H0 at the top and H7 at the bottom. Orange cells are the bits that differ.</p>
+  </div>
+ </div>
+ <figure class="chartbox" style="margin-inline:0">
+  <h3 id="chartTitle" style="margin-top:0"></h3>
+  <div class="fig"><svg id="chart" role="img"></svg><div id="tip" class="tip"></div></div>
+  <figcaption id="avCap" class="note" style="margin-top:10px"></figcaption>
+  <details><summary>Show the numbers behind the chart</summary><div id="avNums" class="nums"></div></details>
+ </figure>
+</div></section>
+
+<section class="sec" id="coll"><div class="w in two">
+ <div class="txt">
+  <h2>Collisions exist, but a full one takes about 2<sup>128</sup> tries</h2>
+  <p>A collision is two different inputs with the same digest. Collisions must exist, because there are far more possible inputs than the 2<sup>256</sup> possible digests. The real question is how much work it takes to find one.</p>
+  <p>The birthday effect answers it. With an n-bit fingerprint, the first repeat comes after about 1.25 × 2<sup>n/2</sup> inputs, which is much sooner than 2<sup>n</sup>. The same effect gives a group of 23 people a better than even chance that two share a birthday (<a href="https://en.wikipedia.org/wiki/Birthday_attack">birthday attack</a>).</p>
+  <p>This experiment hashes the inputs "row 0", "row 1", "row 2" and so on. It keeps only the first n bits of each digest and stops at the first repeat. Snowflake ran the same search in SQL on 7 December 2026 and found the same rows.</p>
+ </div>
+ <div class="panel">
+  <div class="scroll"><table class="tbl stack wh"><thead><tr><th class="n">Bits kept</th><th class="n">Expected rows</th><th class="n">Rows found here</th><th class="n">Rows in Snowflake</th><th>Shared prefix</th></tr></thead><tbody id="collRows"></tbody></table></div>
+  <p id="rateLine" style="margin-top:12px"></p>
+  <button class="btn" id="runB">Run the search again</button>
+  <h3>At the speed of this browser</h3>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Goal</th><th class="n">Tries needed</th><th class="n">Time needed</th></tr></thead><tbody id="extRows"></tbody></table></div>
+  <p class="note" style="margin-top:10px">For scale, the universe is about 1.38 × 10<sup>10</sup> years old (<a href="https://en.wikipedia.org/wiki/Age_of_the_universe">age of the universe</a>). Finding an input for one given digest is called a preimage attack.</p>
+ </div>
+</div></section>
+
+<section class="sec" id="keys"><div class="w in">
+ <h2>Choosing a hash for a key column in Snowflake</h2>
+ <p class="txt">A hash key is a column that a pipeline computes from other columns, for example a surrogate key from the natural key of a dbt model. The decision is which function computes it.</p>
+ <div class="two">
+  <div class="txt">
+   <h3 style="margin-top:0">What you need to know.</h3>
+   <p>You need the number of rows that the key must tell apart, and the number of bits of the hash. For N rows and an n-bit hash, the expected number of row pairs that share a key is N × (N − 1) ÷ 2 ÷ 2<sup>n</sup>.</p>
+   <label class="rows">Rows <input id="rowsN" type="number" min="2" step="1" value="1000000000000"></label>
+   <div class="presets"><button data-rows="1000000">1 million</button><button data-rows="1000000000">1 billion</button><button data-rows="1000000000000">1,000 billion</button></div>
+   <h3>A wrong choice in real data.</h3>
+   <ul>
+    <li>In Snowflake, <code>'ab' || 'c'</code> and <code>'a' || 'bc'</code> are both the text abc. SHA2 returned <code>ba7816bf…</code> for both, so two different rows got one key. The dbt_utils macro generate_surrogate_key puts <code>'-'</code> between the columns, which keeps ab-c and a-bc apart.</li>
+    <li><code>'a' || NULL</code> is NULL, so SHA2 and MD5 returned NULL. HASH returned 8817975702393619368, because HASH never returns NULL. generate_surrogate_key replaces each NULL with the text <code>'_dbt_utils_surrogate_key_null_'</code>.</li>
+    <li>With HASH on 1,000 billion rows, about 27,105 pairs of different rows share a key. A join on that key then returns extra rows without an error.</li>
+   </ul>
+   <h3>Undo.</h3>
+   <p>A new function changes every key value. Every table that stores the key, and every query that joins on it, must change at the same time.</p>
+  </div>
+  <div class="panel">
+   <h3 style="margin-top:0">The options.</h3>
+   <p id="rowsWords" class="note"></p>
+   <div class="scroll"><table class="tbl stack"><thead><tr><th>Function</th><th>Returns</th><th class="n">Bits</th><th class="n">Expected pairs sharing a key</th><th class="n">Chance of at least one</th><th>Notes</th></tr></thead><tbody id="keyRows"></tbody></table></div>
+   <p class="note" style="margin-top:10px">For abc, Snowflake returned HASH = -6041954911504603153, MD5 = <code>900150983cd24fb0d6963f7d28e17f72</code> and SHA2 = <code>ba7816bf…f20015ad</code> on 7 December 2026.</p>
+  </div>
+ </div>
+</div></section>
+
+<section class="sec" id="quiz"><div class="w in">
+ <h2>Test yourself</h2>
+ <p class="txt">Answer from memory first. Each answer shows the reason, with a number from this page.</p>
+ <div id="quizList" class="quiz"></div>
+ <p id="quizScore" class="note" style="margin-top:14px"></p>
+</div></section>
+
+<section class="sec" id="sources"><div class="w in two">
+ <div class="txt">
+  <h2>How this page knows its numbers</h2>
+  <p>The engine of this page, the file <code>sha256.js</code>, computes every value that you see. On 7 December 2026 it gave the same digest as the SHA-256 of Node.js for 3,209 test inputs and for one million times the letter a. In your browser, the page also compares each digest with the built-in SHA-256 of the browser.</p>
+  <p>Two Snowflake queries ran on 7 December 2026 with the command <code>snow sql</code>, as role AGENT_READ_ONLY on warehouse AGENT_WH. Their results are in the digest, collision and key sections. You can run them again with the SQL on this page.</p>
+  <h3>Sources</h3>
+  <ul class="src">
+   <li>NIST, <a href="https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf">FIPS 180-4, Secure Hash Standard</a>: section 4.1.2 (the functions), 4.2.2 (the round constants), 5.1.1 (padding), 5.2.1 (splitting into words), 5.3.3 (the start state) and 6.2.2 (the hash computation).</li>
+   <li>NIST, <a href="https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA256.pdf">SHA-256 example values</a>, with the state after every round for abc.</li>
+   <li>Snowflake documentation: <a href="https://docs.snowflake.com/en/sql-reference/functions/sha2">SHA2</a>, <a href="https://docs.snowflake.com/en/sql-reference/functions/hash">HASH</a>, <a href="https://docs.snowflake.com/en/sql-reference/functions/md5">MD5</a> and <a href="https://docs.snowflake.com/en/sql-reference/functions/hex_encode">HEX_ENCODE</a>.</li>
+   <li>dbt_utils, <a href="https://github.com/dbt-labs/dbt-utils/blob/main/macros/sql/generate_surrogate_key.sql#L7-L27">generate_surrogate_key, lines 7 to 27</a>: the NULL text, the <code>'-'</code> between columns and the call to dbt.hash.</li>
+   <li>dbt, <a href="https://github.com/dbt-labs/dbt-adapters/blob/main/dbt-adapters/src/dbt/include/global_project/macros/utils/hash.sql#L6">the default hash macro, line 6</a>, which uses md5.</li>
+   <li>IETF, <a href="https://www.rfc-editor.org/rfc/rfc6151">RFC 6151</a>, on MD5 and collision resistance.</li>
+   <li>Wikipedia: <a href="https://en.wikipedia.org/wiki/SHA-2">SHA-2</a>, <a href="https://en.wikipedia.org/wiki/Merkle%E2%80%93Damg%C3%A5rd_construction">Merkle–Damgård construction</a>, <a href="https://en.wikipedia.org/wiki/Birthday_attack">birthday attack</a>, <a href="https://en.wikipedia.org/wiki/Avalanche_effect">avalanche effect</a>, <a href="https://en.wikipedia.org/wiki/Nothing-up-my-sleeve_number">nothing-up-my-sleeve number</a> and <a href="https://en.wikipedia.org/wiki/UTF-8">UTF-8</a>.</li>
+  </ul>
+ </div>
+ <div>
+  <div class="cmd"><div class="cmdh"><span>Snowflake query 1: digests of the sample inputs</span><button class="copy" data-copy="#q1">Copy</button></div><pre><code id="q1">with t (label, input) as (
+  select 'abc', 'abc'
+  union all select 'abb', 'abb'
+  union all select 'e-acute', 'é'
+  union all select 'empty', ''
+  union all select 'abc + newline', 'abc' || char(10)
+  union all select '1,000,000 x a', repeat('a', 1000000)
+  union all select 'ab || c', 'ab' || 'c'
+  union all select 'a || bc', 'a' || 'bc'
+  union all select 'a || null', 'a' || null
+)
+select label,
+       octet_length(input) as bytes,
+       left(hex_encode(input), 16) as first_bytes_hex,
+       sha2(input, 256) as sha256_hex,
+       md5(input) as md5_hex,
+       hash(input) as hash_64
+from t;</code></pre></div>
+  <div class="cmd"><div class="cmdh"><span>Snowflake query 2: the first repeated prefix</span><button class="copy" data-copy="#q2">Copy</button></div><pre><code id="q2">with r as (
+  select row_number() over (order by seq4()) - 1 as i
+  from table(generator(rowcount =&gt; 1000000))
+), d as (
+  select i, sha2('row ' || i, 256) as digest from r
+), w as (
+  select column1 as bits from values (16), (24), (32), (36)
+), p as (
+  select w.bits, d.i, left(d.digest, (w.bits / 4)::int) as prefix,
+         row_number() over (partition by w.bits, left(d.digest, (w.bits / 4)::int) order by d.i) as rn
+  from d cross join w
+), repeats as (
+  select bits, prefix, i as repeat_row
+  from p
+  where rn = 2
+  qualify row_number() over (partition by bits order by i) = 1
+)
+select repeats.bits, firsts.i as first_row, repeats.repeat_row, repeats.prefix
+from repeats
+join p as firsts
+  on firsts.bits = repeats.bits and firsts.prefix = repeats.prefix and firsts.rn = 1
+order by repeats.bits;</code></pre></div>
+ </div>
+</div></section>
+</main>
+
+<script>
+/*
+ * SHA-256 engine for the SHA-256 teaching page.
+ * It computes the constants from their definition, exposes every step of the
+ * hash for display, has a fast path for experiments, and can undo one round.
+ * The same file runs in a browser (window.SHA) and in Node (module.exports).
+ */
+(function (root) {
+  'use strict';
+
+  function primes(n) {
+    const out = [];
+    for (let c = 2; out.length < n; c++) {
+      if (out.every(p => c % p !== 0)) out.push(c);
+    }
+    return out;
+  }
+
+  // floor(v^(1/k)) for a BigInt v >= 1, by Newton's method from an upper bound.
+  function iroot(v, k) {
+    const kb = BigInt(k), k1 = BigInt(k - 1);
+    let x = 1n << BigInt(Math.ceil(v.toString(2).length / k));
+    for (;;) {
+      const y = (k1 * x + v / x ** k1) / kb;
+      if (y >= x) return x;
+      x = y;
+    }
+  }
+
+  // First 32 bits of the fractional part of the k-th root of p.
+  const fracBits = (p, k) => Number(iroot(BigInt(p) << BigInt(32 * k), k) & 0xffffffffn);
+
+  const PRIMES = primes(64);
+  const H0 = PRIMES.slice(0, 8).map(p => fracBits(p, 2));
+  const K = PRIMES.map(p => fracBits(p, 3));
+  const KW = Uint32Array.from(K);
+
+  const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+  const shr = (x, n) => x >>> n;
+  const add = (...xs) => xs.reduce((s, x) => (s + x) >>> 0, 0);
+  const S0 = x => (rotr(x, 2) ^ rotr(x, 13) ^ rotr(x, 22)) >>> 0;
+  const S1 = x => (rotr(x, 6) ^ rotr(x, 11) ^ rotr(x, 25)) >>> 0;
+  const s0 = x => (rotr(x, 7) ^ rotr(x, 18) ^ (x >>> 3)) >>> 0;
+  const s1 = x => (rotr(x, 17) ^ rotr(x, 19) ^ (x >>> 10)) >>> 0;
+  const ch = (e, f, g) => ((e & f) ^ (~e & g)) >>> 0;
+  const maj = (a, b, c) => ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+  const hex32 = x => (x >>> 0).toString(16).padStart(8, '0');
+  const bin = (x, n = 32) => (x >>> 0).toString(2).padStart(n, '0');
+  const pop = x => { let c = 0; for (x >>>= 0; x; x >>>= 1) c += x & 1; return c; };
+  const ham = (x, y) => x.reduce((n, v, j) => n + pop(v ^ y[j]), 0);
+  const utf8 = s => new TextEncoder().encode(s);
+
+  // Padding: the message bytes, one 1 bit (the byte 0x80), k zero bits,
+  // then the message length in bits as a 64-bit big-endian number.
+  function pad(bytes) {
+    const L = bytes.length * 8;
+    const k = (((447 - L) % 512) + 512) % 512;
+    const size = (L + 1 + k + 64) / 8;
+    const padded = new Uint8Array(size);
+    padded.set(bytes);
+    padded[bytes.length] = 0x80;
+    const dv = new DataView(padded.buffer);
+    dv.setUint32(size - 8, Math.floor(L / 0x100000000));
+    dv.setUint32(size - 4, L >>> 0);
+    return { padded, L, k, nBlocks: size / 64 };
+  }
+
+  // The 16 words of block b, each 4 bytes read big-endian.
+  function words(padded, b) {
+    const dv = new DataView(padded.buffer, padded.byteOffset + 64 * b, 64);
+    return Array.from({ length: 16 }, (_, i) => dv.getUint32(4 * i));
+  }
+
+  function schedule(w16) {
+    const W = w16.slice();
+    for (let t = 16; t < 64; t++) W[t] = add(s1(W[t - 2]), W[t - 7], s0(W[t - 15]), W[t - 16]);
+    return W;
+  }
+
+  // One round. st is [a, b, c, d, e, f, g, h] before the round.
+  function round(st, w, k) {
+    const [a, b, c, d, e, f, g, h] = st;
+    const r = { S1: S1(e), ch: ch(e, f, g), S0: S0(a), maj: maj(a, b, c) };
+    r.T1 = add(h, r.S1, r.ch, k, w);
+    r.T2 = add(r.S0, r.maj);
+    r.after = [add(r.T1, r.T2), a, b, c, add(d, r.T1), e, f, g];
+    return r;
+  }
+
+  // The inverse of one round: the state after it, with W[t] and K[t], gives the state before it.
+  function unround(after, w, k) {
+    const a = after[1], b = after[2], c = after[3], e = after[5], f = after[6], g = after[7];
+    const T2 = add(S0(a), maj(a, b, c));
+    const T1 = (after[0] - T2) >>> 0;
+    const d = (after[4] - T1) >>> 0;
+    const h = (T1 - S1(e) - ch(e, f, g) - k - w) >>> 0;
+    return [a, b, c, d, e, f, g, h];
+  }
+
+  // Fast compression of the 64 bytes at blk[off..off+63] into the state H (a Uint32Array).
+  const WB = new Uint32Array(64);
+  function compress(H, blk, off) {
+    const W = WB;
+    for (let i = 0; i < 16; i++) {
+      const j = off + 4 * i;
+      W[i] = (blk[j] << 24) | (blk[j + 1] << 16) | (blk[j + 2] << 8) | blk[j + 3];
+    }
+    for (let t = 16; t < 64; t++) {
+      const x = W[t - 15], y = W[t - 2];
+      const a0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+      const a1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+      W[t] = a1 + W[t - 7] + a0 + W[t - 16];
+    }
+    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+    for (let t = 0; t < 64; t++) {
+      const t1 = (h + (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7)))
+        + ((e & f) ^ (~e & g)) + KW[t] + W[t]) | 0;
+      const t2 = ((((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10)))
+        + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  }
+
+  // Padding plus the state before each block, and the digest.
+  function analyze(bytes) {
+    const p = pad(bytes);
+    const H = new Uint32Array(H0), Hins = [];
+    for (let b = 0; b < p.nBlocks; b++) {
+      Hins.push(Array.from(H));
+      compress(H, p.padded, 64 * b);
+    }
+    const Hout = Array.from(H);
+    return Object.assign(p, { bytes, Hins, Hout, digest: Hout.map(hex32).join('') });
+  }
+
+  // Every value of block b: the 64 schedule words and the 64 rounds.
+  function traceBlock(p, b) {
+    const W = schedule(words(p.padded, b));
+    const Hin = p.Hins[b];
+    const rounds = [];
+    let st = Hin.slice();
+    for (let t = 0; t < 64; t++) {
+      const r = round(st, W[t], K[t]);
+      r.before = st;
+      r.t = t;
+      rounds.push(r);
+      st = r.after;
+    }
+    return { b, W, Hin, rounds, final: st, Hout: Hin.map((x, i) => add(x, st[i])) };
+  }
+
+  function fastDigest(bytes) {
+    const p = pad(bytes).padded, H = new Uint32Array(H0);
+    for (let off = 0; off < p.length; off += 64) compress(H, p, off);
+    return Array.from(H, hex32).join('');
+  }
+
+  // Bits that differ between the working states of two inputs of the same length,
+  // round by round, in the block that holds the first byte where they differ.
+  function stateDistances(A, B) {
+    let i = 0;
+    while (i < A.length && A[i] === B[i]) i++;
+    const pa = analyze(A), pb = analyze(B);
+    const b = Math.min(Math.floor(i / 64), pa.nBlocks - 1);
+    const ta = traceBlock(pa, b), tb = traceBlock(pb, b);
+    const d = [ham(ta.Hin, tb.Hin)].concat(ta.rounds.map((r, t) => ham(r.after, tb.rounds[t].after)));
+    return { block: b, d, add: ham(ta.Hout, tb.Hout) };
+  }
+
+  // Hashes "row 0", "row 1", ... and finds, for each prefix length in bits,
+  // the first row whose digest starts with the same bits as an earlier row.
+  function birthdayRunner(bitsList) {
+    const blk = new Uint8Array(64), H = new Uint32Array(8);
+    const seen = bitsList.map(() => new Map());
+    const found = bitsList.map(() => null);
+    let row = 0;
+    function hashRow(i) {
+      const s = 'row ' + i;
+      blk.fill(0);
+      for (let j = 0; j < s.length; j++) blk[j] = s.charCodeAt(j);
+      blk[s.length] = 0x80;
+      blk[62] = (s.length * 8) >>> 8;
+      blk[63] = (s.length * 8) & 255;
+      H.set(H0);
+      compress(H, blk, 0);
+    }
+    function step(n) {
+      for (let m = 0; m < n; m++) {
+        hashRow(row);
+        for (let q = 0; q < bitsList.length; q++) {
+          if (found[q]) continue;
+          const bits = bitsList[q];
+          const key = bits <= 32
+            ? Math.floor(H[0] / 2 ** (32 - bits))
+            : H[0] * 2 ** (bits - 32) + Math.floor(H[1] / 2 ** (64 - bits));
+          const prev = seen[q].get(key);
+          if (prev === undefined) seen[q].set(key, row);
+          else {
+            found[q] = { bits, first: prev, repeat: row, prefix: key.toString(16).padStart(bits / 4, '0') };
+            seen[q] = null;
+          }
+        }
+        row++;
+        if (found.every(Boolean)) return true;
+      }
+      return false;
+    }
+    return { step, found, get rows() { return row; } };
+  }
+
+  const API = {
+    PRIMES, H0, K, iroot, rotr, shr, add, S0, S1, s0, s1, ch, maj, hex32, bin, pop, ham, utf8,
+    pad, words, schedule, round, unround, analyze, traceBlock, fastDigest, stateDistances, birthdayRunner
+  };
+  if (typeof module === 'object' && module.exports) module.exports = API;
+  else root.SHA = API;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const H = SHA.hex32;
+const hb = b => b.toString(16).padStart(2, '0');
+const b8 = b => b.toString(2).padStart(8, '0');
+const fmt = n => n.toLocaleString('en-US');
+const brk = h => h.slice(0, 4) + '<wbr>' + h.slice(4);
+const s_ = n => (n === 1 ? '' : 's');
+const grp = (s, n) => s.replace(new RegExp(`(.{${n}})(?=.)`, 'g'), '$1 ');
+const hexBytes = d => Array.from({ length: d.length / 2 }, (_, i) => parseInt(d.substr(2 * i, 2), 16));
+const LET = 'abcdefgh';
+const P32 = 4294967296;
+
+const SF = [
+  { sql: "'abc'", text: 'abc', bytes: 3, sha: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' },
+  { sql: "'abb'", text: 'abb', bytes: 3, sha: '715edf8ba8729420cd4d1ce85ed61954a9f531f8c548df728c407effe839296d' },
+  { sql: "'é'", text: 'é', bytes: 2, sha: '4a99557e4033c3539de2eb65472017cad5f9557f7a0625a09f1c3f6e2ba69c4c' },
+  { sql: "''", text: '', bytes: 0, sha: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' },
+  { sql: "'abc' || CHAR(10)", text: 'abc\n', bytes: 4, sha: 'edeaaff3f1774ad2888673770c6d64097e391bc362d7d6fb34982ddf0efd18cb' },
+  { sql: "REPEAT('a', 1000000)", rep: 1000000, bytes: 1000000, sha: 'cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0' },
+  { sql: "'ab' || 'c'", text: 'abc', bytes: 3, sha: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' },
+  { sql: "'a' || 'bc'", text: 'abc', bytes: 3, sha: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' },
+  { sql: "'a' || NULL", bytes: null, sha: null }
+];
+const SFB = { 16: [87, 132, '0e2d'], 24: [1291, 3440, 'f15b30'], 32: [24433, 104301, 'e274ecd1'], 36: [64212, 351707, '89baf9d71'] };
+const NIST_URL = 'https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA256.pdf';
+const NIST = { 0: '5d6aebcd 6a09e667 bb67ae85 3c6ef372 fa2a4622 510e527f 9b05688c 1f83d9ab', 63: '506e3058 d39a2165 04d24d6c b85e2ce9 5ef50f24 fb121210 948d25b6 961f4894' };
+const KN = { m: 'message byte', one: 'the 1 bit (byte 80)', zero: 'zero padding', len: 'length field' };
+const BITS = [16, 24, 32, 36];
+
+const st = { text: 'abc', blk: 0, t: 0, wt: 16, fb: 2, fbit: 7, view: 'ch', x: 0xb4, y: 0xca, n: 3, N: 1e12, av: null, bd: null, rate: 0, secs: 0 };
+try { const v = localStorage.getItem('sha256-input'); if (v !== null) st.text = v; } catch (e) {}
+let CMDS = [];
+
+function bits(x, n, hl) {
+  const s = SHA.bin(x, n);
+  let o = '';
+  for (let i = 0; i < n; i++) { const c = hl ? hl(i) : ''; o += c ? `<b class="${c}">${s[i]}</b>` : `<b>${s[i]}</b>`; }
+  return `<span class="bits">${o}</span>`;
+}
+const brow = (label, x, hl) => `<div class="brow"><span class="bl">${label}</span>${bits(x, 32, hl)}</div>`;
+const bitAt = (x, i) => (x >>> (31 - i)) & 1;
+function kind(g) {
+  const n = st.bytes.length, size = st.p.padded.length;
+  return g < n ? 'm' : g === n ? 'one' : g >= size - 8 ? 'len' : 'zero';
+}
+function sci(x) {
+  if (x === 0) return '0';
+  if (x >= 1e-3 && x < 1e6) return x >= 100 ? fmt(Math.round(x)) : String(+x.toPrecision(3));
+  let e = Math.floor(Math.log10(x)), m = x / 10 ** e;
+  if (m >= 9.95) { m = 1; e += 1; }
+  return `${m.toFixed(1)} × 10<sup>${e < 0 ? '−' + -e : e}</sup>`;
+}
+const pct = p => (p > 0.999 ? 'over 99.9%' : p >= 0.001 ? (p * 100).toFixed(1) + '%' : sci(p * 100) + '%');
+const dur = s => (s < 120 ? `${s < 10 ? s.toFixed(2) : Math.round(s)} seconds` : s < 63115200 ? `${sci(s / 86400)} days` : `${sci(s / 31557600)} years`);
+const sqlLit = s => "'" + s.replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t') + "'";
+const shLit = s => "'" + s.replace(/'/g, "'\\''") + "'";
+
+function update() {
+  st.bytes = SHA.utf8(st.text);
+  st.p = SHA.analyze(st.bytes);
+  if (st.blk >= st.p.nBlocks) st.blk = 0;
+  st.tr = SHA.traceBlock(st.p, st.blk);
+  renderTop(); renderBlk(); renderPipe(); renderBytes(); renderPad(); renderWords(); renderSched(); renderRound(); renderAdd(); renderDigest(); renderAval();
+}
+function setText(v, typed) {
+  st.text = v;
+  if (!typed) $('#inp').value = v;
+  st.blk = 0;
+  st.fb = Math.max(0, SHA.utf8(v).length - 1);
+  st.fbit = 7;
+  try { if (v.length <= 2000) localStorage.setItem('sha256-input', v); } catch (e) {}
+  update();
+}
+
+let wc = 0;
+async function webcheck() {
+  const id = ++wc, el = $('#webchk');
+  try {
+    const buf = await crypto.subtle.digest('SHA-256', st.bytes);
+    if (id !== wc) return;
+    const hex = Array.from(new Uint8Array(buf), hb).join('');
+    el.textContent = hex === st.p.digest ? '✓ The built-in SHA-256 of your browser (Web Crypto) gives the same digest.' : '✗ The built-in SHA-256 of your browser gives ' + hex + '.';
+  } catch (e) { if (id === wc) el.textContent = 'The built-in SHA-256 of the browser is not available in this viewer.'; }
+}
+function renderTop() {
+  $('#dig').innerHTML = st.p.Hout.map((w, i) => `<span title="State word H${i}">${H(w)}</span>`).join('');
+  const sf = SF.find(r => r.text === st.text);
+  $('#sfchk').innerHTML = sf ? `✓ Snowflake <code>SHA2(${esc(sf.sql)}, 256)</code> returned the same digest on 7 December 2026.` : 'Snowflake check: copy the SQL command in <a href="#digest">the digest section</a> and run it.';
+  webcheck();
+}
+function renderBlk() {
+  const n = st.p.nBlocks, sel = $('#blk');
+  $('#blkWrap').hidden = n < 2;
+  document.querySelectorAll('.bn').forEach(e => { e.textContent = n > 1 ? `This panel shows block ${fmt(st.blk + 1)} of ${fmt(n)}. Choose the block at the top of the page.` : ''; e.hidden = n < 2; });
+  if (n < 2) return;
+  $('#nblk').textContent = fmt(n);
+  if (sel.options.length !== n) sel.innerHTML = Array.from({ length: n }, (_, i) => `<option value="${i}">${i + 1}</option>`).join('');
+  sel.value = String(st.blk);
+}
+function renderPipe() {
+  const p = st.p, tr = st.tr, n = st.bytes.length, base = 64 * st.blk;
+  const cells = (arr, f) => arr.map(v => `<i style="background:color-mix(in srgb,var(--c) ${Math.round(20 + 80 * f(v))}%,var(--zone))"></i>`).join('');
+  const word = v => v / P32;
+  // The Bytes grid has one slot per byte of the selected block; slots after the last message byte stay empty.
+  const inBlock = Math.max(0, Math.min(64, n - base));
+  const S = [
+    ['bytes', 'Bytes', `<span class="mini g8">${cells(Array.from(st.bytes.slice(base, base + 64)), v => v / 255)}${'<i></i>'.repeat(64 - inBlock)}</span>`, `${fmt(n)} byte${s_(n)}${n ? ': ' + Array.from(st.bytes.slice(0, 3), hb).join(' ') + (n > 3 ? '…' : '') : ''}`],
+    ['pad', 'Padding', `<span class="mini g8">${Array.from({ length: 64 }, (_, i) => `<i class="k-${kind(base + i)}"></i>`).join('')}</span>`, `${fmt(p.nBlocks)} block${s_(p.nBlocks)} of 64 bytes`],
+    ['words', '16 words', `<span class="mini g4">${cells(tr.W.slice(0, 16), word)}</span>`, `W0 = ${H(tr.W[0])}`],
+    ['sched', '64 words', `<span class="mini g8">${cells(tr.W, word)}</span>`, `W63 = ${H(tr.W[63])}`],
+    ['rounds', '64 rounds', `<span class="mini g8">${cells(tr.rounds.map(r => r.after[0]), word)}</span>`, `a = ${H(tr.final[0])}`],
+    ['add', 'Add', `<span class="mini g4">${cells(tr.Hout, word)}</span>`, `H0 = ${H(tr.Hout[0])}`],
+    ['digest', 'Digest', `<span class="mini g8">${cells(hexBytes(p.digest), v => v / 255)}</span>`, `${p.digest.slice(0, 8)}…`]
+  ];
+  $('#flow').innerHTML = S.map(([id, name, mini, val]) => `<a class="st" href="#${id}"><span class="sn">${name}</span>${mini}<span class="sv m">${val}</span></a>`).join('');
+}
+function renderBytes() {
+  const chars = Array.from(st.text), show = chars.slice(0, 24);
+  $('#byteRows').innerHTML = show.map(ch => {
+    const u = SHA.utf8(ch);
+    return `<tr><td class="m">${esc(JSON.stringify(ch))}</td><td class="m">U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}</td><td class="m">${Array.from(u, hb).join(' ')}</td><td class="m">${Array.from(u, b8).join(' ')}</td></tr>`;
+  }).join('') || '<tr><td colspan="4">The input is empty, so the hasher reads 0 bytes.</td></tr>';
+  const nb = st.bytes.length;
+  $('#byteNote').textContent = (chars.length > 24 ? `The table shows the first 24 of ${fmt(chars.length)} characters. ` : '') + `Your ${fmt(chars.length)} character${s_(chars.length)} become ${fmt(nb)} byte${s_(nb)}.`;
+}
+function renderPad() {
+  const p = st.p, base = 64 * st.blk;
+  $('#padNums').innerHTML = `Your input has L = ${fmt(p.L)} bits. The hasher adds 1 bit, then k = ${fmt(p.k)} zero bits, then 64 length bits: ${fmt(p.L)} + 1 + ${fmt(p.k)} + 64 = ${fmt(p.padded.length * 8)} bits. That is ${fmt(p.nBlocks)} block${s_(p.nBlocks)} of 512 bits.`;
+  $('#padGrid').innerHTML = Array.from({ length: 64 }, (_, i) => { const g = base + i, k = kind(g); return `<span class="cell k-${k}" title="Byte ${g}: ${KN[k]}">${hb(p.padded[g])}</span>`; }).join('');
+}
+function renderWords() {
+  const W = st.tr.W, base = 64 * st.blk, P = st.p.padded;
+  $('#wordRows').innerHTML = W.slice(0, 16).map((w, i) => `<tr><td class="m">W${i}</td><td class="m">${Array.from(P.slice(base + 4 * i, base + 4 * i + 4), hb).join(' ')}</td><td class="m">${H(w)}</td><td class="m" style="white-space:nowrap">${grp(SHA.bin(w), 8)}</td></tr>`).join('');
+}
+function sig(label, x, parts, name, res) {
+  return `<div class="bset">${brow(label, x)}${parts.map(([l, v]) => brow(l, v)).join('')}${brow(name, res)}</div>`;
+}
+function renderSched() {
+  const W = st.tr.W, t = st.wt;
+  const src = t >= 16 ? { [t - 16]: 't−16', [t - 15]: 't−15', [t - 7]: 't−7', [t - 2]: 't−2' } : {};
+  $('#wgrid').innerHTML = W.map((w, i) => `<button class="wc${i < 16 ? ' fromblk' : ''}${i === t ? ' sel' : ''}${src[i] ? ' src' : ''}" data-w="${i}" aria-pressed="${i === t}"><span>W${i}${src[i] ? ' · ' + src[i] : ''}</span>${H(w)}</button>`).join('');
+  if (t < 16) { $('#lin').innerHTML = `<p class="txt">W${t} comes straight from bytes ${4 * t} to ${4 * t + 3} of the block. Select a word from W16 to W63 to see how the hasher computes it.</p>`; return; }
+  const a = W[t - 16], x = W[t - 15], c = W[t - 7], y = W[t - 2];
+  $('#lin').innerHTML = `<h3 style="margin-top:0">How the hasher computes W${t}</h3><div class="scroll"><table class="tbl stack"><thead><tr><th>Input</th><th>Word</th><th>Value</th><th>What the hasher does with it</th></tr></thead><tbody>
+    <tr><td>W[t−16]</td><td class="m">W${t - 16}</td><td class="m">${H(a)}</td><td>Adds it as it is.</td></tr>
+    <tr><td>σ0(W[t−15])</td><td class="m">σ0(W${t - 15})</td><td class="m">${H(SHA.s0(x))}</td><td>Mixes W${t - 15} = ${H(x)} with σ0, then adds the result.</td></tr>
+    <tr><td>W[t−7]</td><td class="m">W${t - 7}</td><td class="m">${H(c)}</td><td>Adds it as it is.</td></tr>
+    <tr><td>σ1(W[t−2])</td><td class="m">σ1(W${t - 2})</td><td class="m">${H(SHA.s1(y))}</td><td>Mixes W${t - 2} = ${H(y)} with σ1, then adds the result.</td></tr>
+    <tr class="sum"><td>Sum modulo 2³²</td><td class="m">W${t}</td><td class="m">${H(W[t])}</td><td>Adds the four values and keeps the lowest 32 bits.</td></tr>
+    </tbody></table></div>
+    <details><summary>See the bits of σ0(W${t - 15}) and σ1(W${t - 2})</summary><div class="scroll">
+    ${sig('W' + (t - 15), x, [['ROTR 7', SHA.rotr(x, 7)], ['ROTR 18', SHA.rotr(x, 18)], ['SHR 3', x >>> 3]], 'σ0 = XOR', SHA.s0(x))}
+    ${sig('W' + (t - 2), y, [['ROTR 17', SHA.rotr(y, 17)], ['ROTR 19', SHA.rotr(y, 19)], ['SHR 10', y >>> 10]], 'σ1 = XOR', SHA.s1(y))}
+    </div><p class="note">A result bit is 1 when an odd number of the three moved copies have a 1 in that position.</p></details>`;
+}
+function renderConst() {
+  const row = (name, p, k, v) => { const r = k === 2 ? Math.sqrt(p) : Math.cbrt(p); return `<tr><td class="m">${name}</td><td class="n">${p}</td><td class="n m">${(Math.floor(r * 1e9) / 1e9).toFixed(9)}…</td><td class="m">${H(v)}</td></tr>`; };
+  $('#hRows').innerHTML = SHA.H0.map((v, i) => row('H' + i, SHA.PRIMES[i], 2, v)).join('');
+  $('#kRows').innerHTML = SHA.K.map((v, i) => row('K' + i, SHA.PRIMES[i], 3, v)).join('');
+}
+const ORG = ['T1 + T2', 'old a', 'old b', 'old c', 'old d + T1', 'old e', 'old f', 'old g'];
+function renderRound() {
+  const tr = st.tr, t = st.t, r = tr.rounds[t], [a, b, c, d, e, f, g] = r.before;
+  $('#tval').textContent = t;
+  $('#tslider').value = t;
+  document.querySelectorAll('.tnum').forEach(el => { el.textContent = t; });
+  $('#before').innerHTML = r.before.map((v, i) => `<div class="reg${i === 7 ? ' out' : ''}"><span class="rl">${LET[i]}</span><span class="rv m">${brk(H(v))}</span>${i === 7 ? '<span class="ro">leaves</span>' : ''}</div>`).join('');
+  $('#after').innerHTML = r.after.map((v, i) => `<div class="reg${i === 0 || i === 4 ? ' new' : ''}"><span class="rl">${LET[i]}</span><span class="rv m">${brk(H(v))}</span><span class="ro">${ORG[i]}</span></div>`).join('');
+  const R = [
+    ['W[t]', H(tr.W[t]), `Schedule word W${t}. Here the message enters the round.`],
+    ['K[t]', H(SHA.K[t]), `Round constant K${t}, from the cube root of the prime ${SHA.PRIMES[t]}.`],
+    ['Σ1(e)', H(r.S1), 'ROTR 6(e) ⊕ ROTR 11(e) ⊕ ROTR 25(e).'],
+    ['Ch(e, f, g)', H(r.ch), 'Each bit of e chooses: 1 takes the bit of f, 0 takes the bit of g.'],
+    ['T1', H(r.T1), 'h + Σ1(e) + Ch(e, f, g) + K[t] + W[t], modulo 2³².'],
+    ['Σ0(a)', H(r.S0), 'ROTR 2(a) ⊕ ROTR 13(a) ⊕ ROTR 22(a).'],
+    ['Maj(a, b, c)', H(r.maj), 'Each bit is the value that at least two of a, b and c have.'],
+    ['T2', H(r.T2), 'Σ0(a) + Maj(a, b, c), modulo 2³².'],
+    ['new a', H(r.after[0]), 'T1 + T2, modulo 2³².'],
+    ['new e', H(r.after[4]), `old d + T1 = ${H(d)} + ${H(r.T1)}, modulo 2³².`]
+  ];
+  $('#calc').innerHTML = R.map(([n, v, how], i) => `<tr${i >= 8 ? ' class="sum"' : ''}><td><b>${n}</b></td><td class="m">${v}</td><td>${how}</td></tr>`).join('');
+  const V = {
+    ch: [brow('e', e) + brow('f', f, i => (bitAt(e, i) ? 'on' : '')) + brow('g', g, i => (bitAt(e, i) ? '' : 'on')) + brow('Ch(e, f, g)', r.ch), 'The orange bits are the ones that Ch takes: from f where e has a 1, and from g where e has a 0.'],
+    maj: [[['a', a], ['b', b], ['c', c]].map(([l, v]) => brow(l, v, i => (bitAt(v, i) === bitAt(r.maj, i) ? 'on' : ''))).join('') + brow('Maj(a, b, c)', r.maj), 'The orange bits agree with the majority in their column. Each column has at least two of them.'],
+    S1: [brow('e', e) + brow('ROTR 6', SHA.rotr(e, 6)) + brow('ROTR 11', SHA.rotr(e, 11)) + brow('ROTR 25', SHA.rotr(e, 25)) + brow('Σ1 = XOR', r.S1), 'Each row is a rotated copy of e. A result bit is 1 when an odd number of the three copies have a 1 in that position.'],
+    S0: [brow('a', a) + brow('ROTR 2', SHA.rotr(a, 2)) + brow('ROTR 13', SHA.rotr(a, 13)) + brow('ROTR 22', SHA.rotr(a, 22)) + brow('Σ0 = XOR', r.S0), 'Each row is a rotated copy of a. A result bit is 1 when an odd number of the three copies have a 1 in that position.']
+  };
+  $('#bview').innerHTML = V[st.view][0];
+  $('#bcap').textContent = V[st.view][1];
+  document.querySelectorAll('[data-view]').forEach(bt => bt.setAttribute('aria-pressed', bt.dataset.view === st.view));
+  const nist = $('#nist');
+  if (st.text === 'abc' && st.blk === 0 && NIST[t]) {
+    const ok = NIST[t] === r.after.map(H).join(' ');
+    nist.innerHTML = `The <a href="${NIST_URL}">NIST example file</a> lists these values after round ${t} for abc, in capital letters: <code>${NIST[t]}</code>. This page computes ${ok ? 'the same values ✓' : 'different values'}.`;
+  } else if (st.text === 'abc') {
+    nist.innerHTML = `The <a href="${NIST_URL}">NIST example file</a> lists the state after every round for abc. <button class="lnk" data-t="0">Round 0</button> and <button class="lnk" data-t="63">round 63</button> show its values here, side by side.`;
+  } else {
+    nist.innerHTML = 'Type <button class="lnk" data-set="abc">abc</button> to compare the rounds with the published NIST example.';
+  }
+  drawArrows();
+}
+function drawArrows() {
+  const s = $('#arrows'), W = s.clientWidth;
+  if (!W) return;
+  const gap = 8, cw = (W - 7 * gap) / 8, cx = i => i * (cw + gap) + cw / 2, h = 46;
+  const mk = (id, col) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="${col}"/></marker>`;
+  let o = `<defs>${mk('ah', 'currentColor')}${mk('aa', 'var(--acc)')}</defs>`;
+  for (const i of [0, 1, 2, 4, 5, 6]) o += `<line class="ar" x1="${cx(i)}" y1="3" x2="${cx(i + 1)}" y2="${h - 3}" marker-end="url(#ah)"/>`;
+  o += `<line class="ar acc" x1="${cx(3)}" y1="3" x2="${cx(4)}" y2="${h - 3}" marker-end="url(#aa)"/><text class="atx" x="${(cx(3) + cx(4)) / 2 + 8}" y="${h / 2 + 4}">+ T1</text>`;
+  o += `<line class="ar acc" x1="${cx(0)}" y1="14" x2="${cx(0)}" y2="${h - 3}" marker-end="url(#aa)"/>`;
+  s.innerHTML = o;
+}
+function renderAdd() {
+  const tr = st.tr, p = st.p, n = p.nBlocks;
+  $('#addRows').innerHTML = tr.Hin.map((v, i) => `<tr><td class="m">H${i} + ${LET[i]}</td><td class="m">${H(v)}</td><td class="m">${H(tr.final[i])}</td><td class="m"><b>${H(tr.Hout[i])}</b></td></tr>`).join('');
+  const idx = n <= 5 ? [...Array(n).keys()] : [0, 1, n - 2, n - 1];
+  let c = `<span class="chip">start ${H(p.Hins[0][0])}…</span>`;
+  idx.forEach((b, j) => {
+    if (j > 0 && b !== idx[j - 1] + 1) c += `<span class="arr">… ${fmt(b - idx[j - 1] - 1)} more blocks …</span>`;
+    const next = b + 1 < n ? p.Hins[b + 1][0] : p.Hout[0];
+    c += `<span class="arr">→ block ${fmt(b + 1)} →</span><span class="chip${b + 1 === n ? ' last' : ''}">${b + 1 === n ? 'digest ' : ''}${H(next)}…</span>`;
+  });
+  $('#chain').innerHTML = `<p class="note">This is the chain of states for your input. Each chip shows the first state word, H0.</p><div class="chainrow">${c}</div>`;
+  $('#undo').innerHTML = '';
+}
+function undoRounds() {
+  const tr = st.tr;
+  let s = tr.final;
+  for (let t = 63; t >= 0; t--) s = SHA.unround(s, tr.W[t], SHA.K[t]);
+  const ok = s.every((v, i) => v === tr.Hin[i]);
+  $('#undo').innerHTML = `<p>The page undid round 63, then round 62, and so on to round 0. The result is <code>${s.map(H).join(' ')}</code>. ${ok ? 'That is exactly the state before the block ✓.' : ''}</p>`;
+}
+function renderDigest() {
+  const t = st.text;
+  $('#digWords').innerHTML = st.p.Hout.map((w, i) => `<span class="dw"><small>H${i}</small><span class="m">${H(w)}</span></span>`).join('');
+  if (t.length > 2000) {
+    CMDS = [];
+    $('#cmds').innerHTML = '<p class="note">The commands appear for inputs of up to 2,000 characters.</p>';
+  } else {
+    CMDS = [['Snowflake', `select sha2(${sqlLit(t)}, 256);`], ['Python', `import hashlib; print(hashlib.sha256(${JSON.stringify(t)}.encode()).hexdigest())`], ['Terminal on macOS', `printf '%s' ${shLit(t)} | shasum -a 256`]];
+    $('#cmds').innerHTML = CMDS.map(([l, c], i) => `<div class="cmd"><div class="cmdh"><span>${l}</span><button class="copy" data-ci="${i}">Copy</button></div><pre><code>${esc(c)}</code></pre></div>`).join('');
+  }
+  const nl = SHA.fastDigest(SHA.utf8(t + '\n'));
+  $('#echoNote').innerHTML = `Watch out for <code>echo</code>. It adds a new-line byte, <code>0a</code>, at the end. So <code>echo ${t.length > 40 ? '…' : esc(shLit(t))} | shasum -a 256</code> hashes one byte more and prints <code class="brk">${nl}</code>. In the Snowflake table, <code>'abc' || CHAR(10)</code> shows the same effect.`;
+}
+function renderSF() {
+  $('#sfRows').innerHTML = SF.map(r => {
+    let mine;
+    if (r.sha) { const d = SHA.fastDigest(SHA.utf8(r.rep ? 'a'.repeat(r.rep) : r.text)); mine = d === r.sha ? 'Same ✓' : `Different: ${d}`; }
+    else mine = 'SQL NULL has no bytes. SHA2 returns NULL.';
+    return `<tr><td><code>${esc(r.sql)}</code></td><td class="n">${r.bytes === null ? 'NULL' : fmt(r.bytes)}</td><td class="m brk">${r.sha || 'NULL'}</td><td>${mine}</td></tr>`;
+  }).join('');
+}
+function renderAval() {
+  const A = st.bytes, n = A.length;
+  if (!n) {
+    $('#avPick').innerHTML = '<p class="note">The input is empty. Type at least one character to flip one of its bits.</p>';
+    ['#avAB', '#avDig', '#avGrid', '#avCount', '#avCap', '#avNums'].forEach(q => { $(q).innerHTML = ''; });
+    st.av = null;
+    $('#chartTitle').textContent = 'The chart needs an input of at least one byte.';
+    drawChart();
+    return;
+  }
+  st.fb = Math.min(st.fb, n - 1);
+  const B = A.slice();
+  B[st.fb] ^= 0x80 >>> st.fbit;
+  const s0 = Math.max(0, Math.min(st.fb - 3, n - 8)), idx = [];
+  for (let i = s0; i < Math.min(n, s0 + 8); i++) idx.push(i);
+  $('#avPick').innerHTML = idx.map(i => `<div class="byte"><small>Byte ${i}${A[i] > 32 && A[i] < 127 ? ': ' + esc(String.fromCharCode(A[i])) : ''}</small>${Array.from({ length: 8 }, (_, k) => { const on = i === st.fb && k === st.fbit; return `<button class="bit${on ? ' on' : ''}" data-fb="${i}" data-fbit="${k}" aria-pressed="${on}" aria-label="Flip bit ${k + 1} of byte ${i}">${(A[i] >> (7 - k)) & 1}</button>`; }).join('')}</div>`).join('') + (n > 8 ? `<p class="note">The page shows 8 of your ${fmt(n)} bytes, around the flipped bit.</p>` : '');
+  let tb;
+  try { tb = JSON.stringify(new TextDecoder('utf-8', { fatal: true }).decode(B)); } catch (e) { tb = null; }
+  const short = s => (s.length > 80 ? s.slice(0, 80) + '…' : s);
+  $('#avAB').innerHTML = `<p><b>Input A</b> is your input, <code>${esc(short(JSON.stringify(st.text)))}</code>.</p><p><b>Input B</b> is ${tb ? `<code>${esc(short(tb))}</code>` : 'a list of bytes that is not valid UTF-8 text'}. It differs from A in one bit: byte ${st.fb} changes from <code>${b8(A[st.fb])}</code> to <code>${b8(B[st.fb])}</code>.</p>`;
+  const dA = st.p.digest, dB = SHA.fastDigest(B);
+  const mark = (x, y) => [...x].map((ch, i) => (ch === y[i] ? ch : `<b class="dx">${ch}</b>`)).join('');
+  $('#avDig').innerHTML = `<p class="dg"><span>A</span><code class="brk">${mark(dA, dB)}</code></p><p class="dg"><span>B</span><code class="brk">${mark(dB, dA)}</code></p>`;
+  const ba = hexBytes(dA), bb = hexBytes(dB);
+  let g = '', diff = 0;
+  for (let i = 0; i < 256; i++) {
+    const x = (ba[i >> 3] >> (7 - (i & 7))) & 1, y = (bb[i >> 3] >> (7 - (i & 7))) & 1;
+    if (x !== y) diff++;
+    g += x !== y ? '<i class="d"></i>' : '<i></i>';
+  }
+  $('#avGrid').innerHTML = g;
+  $('#avGrid').setAttribute('aria-label', `${diff} of 256 digest bits differ`);
+  $('#avCount').innerHTML = `<b>${diff}</b> of 256 digest bits differ (${Math.round(diff / 2.56)}%).`;
+  st.av = SHA.stateDistances(A, B);
+  const dd = st.av.d, k = dd.findIndex(v => v >= 112), j = (st.fb % 64) >> 2;
+  $('#chartTitle').textContent = k > 0 ? `After ${k} rounds, about half of the 256 state bits differ` : 'Bits that differ between the two states, round by round';
+  $('#chart').setAttribute('aria-label', `Line chart of the bits that differ between the working states of inputs A and B after each round. ${k > 0 ? `The count reaches ${dd[k]} after ${k} rounds.` : ''}`);
+  $('#avCap').textContent = `The chart follows block ${st.av.block + 1}, which holds the flipped bit. The bit is in word W${j}, so the difference first enters the state in round ${j}. The dashed line marks 128 bits, half of the state, which is how far apart two unrelated random states are on average. After the final addition, ${st.av.add} of the 256 bits differ.`;
+  $('#avNums').innerHTML = dd.map((v, i) => `<span>after ${i}: ${v}</span>`).join('');
+  drawChart();
+}
+function drawChart() {
+  const s = $('#chart'), tip = $('#tip');
+  if (!st.av) { s.innerHTML = ''; return; }
+  const W = s.clientWidth, Hh = s.clientHeight;
+  if (!W || !Hh) return;
+  const d = st.av.d, m = { l: 42, r: 16, t: 12, b: 42 }, pw = W - m.l - m.r, ph = Hh - m.t - m.b;
+  const X = i => m.l + (pw * i) / 64, Y = v => m.t + ph * (1 - v / 256);
+  let o = '';
+  [0, 64, 128, 192, 256].forEach(v => { o += `<line class="gl" x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tk" x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`; });
+  (W < 520 ? [0, 32, 64] : [0, 8, 16, 24, 32, 40, 48, 56, 64]).forEach(i => { o += `<text class="tk" x="${X(i)}" y="${Hh - m.b + 20}" text-anchor="middle">${i}</text>`; });
+  o += `<text class="tk" x="${m.l + pw / 2}" y="${Hh - 3}" text-anchor="middle">Rounds completed</text>`;
+  o += `<line class="ref" x1="${m.l}" x2="${W - m.r}" y1="${Y(128)}" y2="${Y(128)}"/>`;
+  o += `<polyline class="ln" points="${d.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')}"/>`;
+  const k = d.findIndex(v => v >= 112);
+  if (k > 0) o += `<circle class="pt" cx="${X(k)}" cy="${Y(d[k])}" r="5"/><text class="tk an" x="${X(k) + 10}" y="${Y(d[k]) + 30}">${k} rounds</text>`;
+  o += `<line id="hx" class="hx" x1="-20" x2="-20" y1="${m.t}" y2="${Hh - m.b}"/><circle id="hp" class="pt" r="5" cx="-20" cy="-20"/><rect id="hz" x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="transparent"/>`;
+  s.innerHTML = o;
+  const hz = s.querySelector('#hz'), hx = s.querySelector('#hx'), hp = s.querySelector('#hp');
+  const move = ev => {
+    const r = s.getBoundingClientRect(), i = Math.max(0, Math.min(64, Math.round(((ev.clientX - r.left - m.l) / pw) * 64)));
+    hx.setAttribute('x1', X(i)); hx.setAttribute('x2', X(i));
+    hp.setAttribute('cx', X(i)); hp.setAttribute('cy', Y(d[i]));
+    tip.textContent = `After ${i} round${s_(i)}: ${d[i]} of 256 bits differ (${Math.round(d[i] / 2.56)}%)`;
+    tip.style.left = Math.min(Math.max(X(i), 130), W - 130) + 'px';
+    tip.style.top = Y(d[i]) + 'px';
+    tip.style.transform = Y(d[i]) < 70 ? 'translate(-50%,30%)' : 'translate(-50%,-135%)';
+    tip.style.opacity = 1;
+  };
+  hz.addEventListener('pointermove', move);
+  hz.addEventListener('pointerdown', move);
+  hz.addEventListener('pointerleave', () => { tip.style.opacity = 0; hx.setAttribute('x1', -20); hx.setAttribute('x2', -20); hp.setAttribute('cx', -20); });
+}
+function renderColl() {
+  const r = st.bd;
+  $('#collRows').innerHTML = BITS.map((b, q) => {
+    const f = r && r.found[q], s = SFB[b];
+    const mine = f ? `<span>${fmt(f.first)} and<br>${fmt(f.repeat)}${f.first === s[0] && f.repeat === s[1] ? ' ✓' : ''}</span>` : r ? 'searching…' : '';
+    return `<tr><td class="n">${b}</td><td class="n">about ${fmt(Math.round(1.2533 * 2 ** (b / 2)))}</td><td class="n">${mine}</td><td class="n"><span>${fmt(s[0])} and<br>${fmt(s[1])}</span></td><td class="m">${s[2]}</td></tr>`;
+  }).join('');
+  const R = st.rate;
+  $('#rateLine').innerHTML = R ? `This browser hashed ${fmt(r.rows)} inputs in ${st.secs.toFixed(2)} seconds, which is about ${sci(R)} hashes per second. The ✓ marks rows that match the Snowflake result.` : 'The search in this browser starts when the page loads.';
+  $('#extRows').innerHTML = R ? [['A repeat of a 36-bit prefix', 1.2533 * 2 ** 18], ['A collision of the full 256-bit digest', 1.2533 * 2 ** 128], ['An input for one given digest', 2 ** 256]].map(([l, n]) => `<tr><td>${l}</td><td class="n">${sci(n)}</td><td class="n">${dur(n / R)}</td></tr>`).join('') : '';
+}
+function runBirthday() {
+  const btn = $('#runB');
+  btn.disabled = true;
+  st.rate = 0;
+  const r = SHA.birthdayRunner(BITS), t0 = performance.now();
+  st.bd = r;
+  const tick = () => {
+    const done = r.step(25000);
+    if (!done && r.rows < 3e6) { renderColl(); setTimeout(tick, 0); return; }
+    st.secs = (performance.now() - t0) / 1000;
+    st.rate = r.rows / st.secs;
+    btn.disabled = false;
+    renderColl();
+  };
+  renderColl();
+  setTimeout(tick, 0);
+}
+function renderKeys() {
+  const N = st.N, pairs = (N * (N - 1)) / 2;
+  const O = [
+    ['HASH(col1, col2, …)', 'A signed 64-bit number', 64, 'Snowflake documents that HASH is not a cryptographic hash function. It never returns NULL.'],
+    ['MD5(text)', '32 hex characters', 128, 'The default of generate_surrogate_key in dbt_utils. People can make MD5 collisions on purpose (RFC 6151).'],
+    ['SHA2(text, 256)', '64 hex characters', 256, 'Twice the text length of MD5. SHA2_BINARY stores the same value in 32 bytes.']
+  ];
+  $('#keyRows').innerHTML = O.map(([f, out, b, note]) => { const e = pairs / 2 ** b; return `<tr><td><code>${f}</code></td><td>${out}</td><td class="n">${b}</td><td class="n">${sci(e)}</td><td class="n">${pct(-Math.expm1(-e))}</td><td>${note}</td></tr>`; }).join('');
+  $('#rowsWords').textContent = `The numbers below are for ${fmt(N)} rows.`;
+}
+const QZ = [
+  { q: 'The input is the 3 bytes of abc. How many bytes does padding add?', o: ['5', '61', '64'], a: 1, why: 'A block holds 64 bytes, and 64 − 3 = 61: the byte 80, then 52 zero bytes, then 8 length bytes.' },
+  { q: 'A message has 56 bytes. How many blocks does the hasher process?', o: ['1', '2', '3'], a: 1, why: '56 + 1 + 8 = 65 bytes, which is more than the 64 bytes of one block.' },
+  { q: 'In one round, how many of the eight working words get a newly computed value?', o: ['2', '4', '8'], a: 0, why: 'Only a (T1 + T2) and e (old d + T1) are new. The other six words move one place.' },
+  { q: 'In Ch(e, f, g), a bit of e is 1. Which bit does Ch take?', o: ['The bit of f', 'The bit of g', 'The majority of e, f and g'], a: 0, why: 'e chooses: a 1 takes the bit of f, and a 0 takes the bit of g.' },
+  { q: 'You flip one bit of the input. About how many of the 256 digest bits change?', o: ['1', 'About 16', 'About 128'], a: 2, why: 'This is the avalanche effect. About half of the bits change, as between two random digests. For abc and abb, 124 bits differ.' },
+  { q: "Why does echo abc | shasum -a 256 give a different digest from SHA2('abc', 256) in Snowflake?", o: ['The terminal uses another SHA-256', 'echo adds a new-line byte', 'Snowflake hashes UTF-16'], a: 1, why: "echo adds the byte 0a. Snowflake returned the same edeaaff3… digest for 'abc' || CHAR(10)." },
+  { q: 'A key column uses Snowflake HASH() on 1,000 billion rows. About how many pairs of different rows share a key?', o: ['None', 'About 27,000', 'About 27 million'], a: 1, why: '(10¹² × 10¹²) ÷ 2 ÷ 2⁶⁴ ≈ 27,105 pairs. MD5 gives about 1.5 × 10⁻¹⁵ pairs for the same rows.' },
+  { q: 'Why does the hasher add the start state back after round 63?', o: ['To make the digest shorter', 'The rounds alone can run backwards', 'To add the length of the message'], a: 1, why: 'Each round can be undone, as the button in the add section shows. The addition puts the start state into the result a second time.' }
+];
+const got = {};
+function renderQuiz() {
+  $('#quizList').innerHTML = QZ.map((q, i) => `<div class="q" id="q${i}"><p>${esc(q.q)}</p><div class="opts">${q.o.map((o, j) => `<button data-q="${i}" data-o="${j}">${esc(o)}</button>`).join('')}</div><p class="why" hidden></p></div>`).join('');
+}
+function answer(btn) {
+  const i = +btn.dataset.q, j = +btn.dataset.o, q = QZ[i], box = $('#q' + i);
+  box.querySelectorAll('button').forEach((b, k) => { b.classList.toggle('right', k === q.a); b.classList.toggle('wrong', k === j && j !== q.a); });
+  const w = box.querySelector('.why');
+  w.hidden = false;
+  w.innerHTML = (j === q.a ? '<b>Correct.</b> ' : '<b>Not this one.</b> ') + q.why;
+  if (!(i in got)) got[i] = j === q.a;
+  const right = Object.values(got).filter(Boolean).length;
+  $('#quizScore').textContent = `First answers correct: ${right} of ${Object.keys(got).length} answered, out of ${QZ.length} questions.`;
+}
+function renderOps() {
+  const { x, y, n } = st, sum = x + y, rot = ((x >>> n) | (x << (8 - n))) & 255;
+  const btns = (nm, v) => Array.from({ length: 8 }, (_, k) => { const on = (v >> (7 - k)) & 1; return `<button data-op="${nm}" data-bit="${k}" aria-pressed="${!!on}" aria-label="Flip bit ${k + 1} of ${nm}">${on}</button>`; }).join('');
+  $('#opsX').innerHTML = btns('x', x);
+  $('#opsY').innerHTML = btns('y', y);
+  $('#opsNval').textContent = n;
+  const b = (v, hl) => `<span class="b8">${bits(v, 8, hl)}</span>`;
+  const R = [
+    ['XOR', 'x ⊕ y', b(x ^ y), 'A result bit is 1 when the two bits differ.'],
+    ['AND', 'x ∧ y', b(x & y), 'A result bit is 1 only when both bits are 1.'],
+    ['NOT', '¬x', b(~x & 255), 'Every bit flips.'],
+    ['Rotate right', `ROTR ${n}(x)`, b(rot, i => (i < n ? 'on' : '')), `The bits move ${n} place${s_(n)} to the right. The orange bits fell off the right end and came back on the left.`],
+    ['Shift right', `SHR ${n}(x)`, b(x >>> n, i => (i < n ? 'z' : '')), `The bits move ${n} place${s_(n)} to the right. The bits that fall off are lost, and zeros come in on the left.`],
+    ['Add', 'x + y mod 2⁸', b(sum & 255), `${x} + ${y} = ${sum}. ${sum > 255 ? `That needs 9 bits, so the toy keeps ${sum & 255}, which is ${sum} − 256. An odometer rolls over in the same way.` : 'The sum fits in 8 bits.'}`]
+  ];
+  $('#opsRows').innerHTML = R.map(([nm, sym, res, rule]) => `<div class="oprow"><div><b>${nm}</b><br><code>${sym}</code></div>${res}<p class="rule">${rule}</p></div>`).join('');
+}
+async function copy(btn, text) {
+  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; } catch (e) { btn.textContent = 'Select the text to copy'; }
+  setTimeout(() => { btn.textContent = 'Copy'; }, 1800);
+}
+let playT = null;
+function stepT(dt) { st.t = Math.max(0, Math.min(63, st.t + dt)); renderRound(); }
+function togglePlay() {
+  const b = $('#play');
+  if (playT) { clearInterval(playT); playT = null; b.textContent = 'Play'; return; }
+  if (st.t >= 63) st.t = 0;
+  b.textContent = 'Pause';
+  playT = setInterval(() => { if (st.t >= 63) togglePlay(); else stepT(1); }, 450);
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('button');
+  if (!el) return;
+  const d = el.dataset;
+  if ('set' in d) setText(d.set);
+  else if (d.rep) setText('a'.repeat(+d.rep));
+  else if (d.w !== undefined) { st.wt = +d.w; renderSched(); }
+  else if (d.fb !== undefined) { st.fb = +d.fb; st.fbit = +d.fbit; renderAval(); }
+  else if (d.op) { if (d.op === 'x') st.x ^= 0x80 >>> +d.bit; else st.y ^= 0x80 >>> +d.bit; renderOps(); }
+  else if (d.view) { st.view = d.view; renderRound(); }
+  else if (d.t !== undefined) { st.t = +d.t; renderRound(); }
+  else if (d.ci !== undefined && CMDS[+d.ci]) copy(el, CMDS[+d.ci][1]);
+  else if (d.copy) copy(el, $(d.copy).textContent);
+  else if (d.q !== undefined) answer(el);
+  else if (d.rows) { st.N = +d.rows; $('#rowsN').value = d.rows; renderKeys(); }
+  else if (el.id === 'prev') stepT(-1);
+  else if (el.id === 'next') stepT(1);
+  else if (el.id === 'play') togglePlay();
+  else if (el.id === 'undoBtn') undoRounds();
+  else if (el.id === 'runB') runBirthday();
+});
+let deb = null;
+$('#inp').addEventListener('input', e => { clearTimeout(deb); deb = setTimeout(() => setText(e.target.value, true), 120); });
+$('#tslider').addEventListener('input', e => { st.t = +e.target.value; renderRound(); });
+$('#blk').addEventListener('change', e => { st.blk = +e.target.value; update(); });
+$('#opsN').addEventListener('input', e => { st.n = +e.target.value; renderOps(); });
+$('#rowsN').addEventListener('input', e => { const v = Math.floor(+e.target.value); if (v >= 2 && Number.isFinite(v)) { st.N = v; renderKeys(); } });
+const roArrows = new ResizeObserver(() => drawArrows());
+roArrows.observe($('#arrows'));
+const roChart = new ResizeObserver(() => drawChart());
+roChart.observe($('#chart'));
+
+$('#inp').value = st.text;
+st.fb = Math.max(0, SHA.utf8(st.text).length - 1);
+renderConst(); renderOps(); renderKeys(); renderQuiz(); renderColl(); update();
+setTimeout(() => { renderSF(); runBirthday(); }, 250);
+}
+</script>
+</body>
+</html>
